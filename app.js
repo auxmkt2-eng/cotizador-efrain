@@ -104,6 +104,64 @@ $("addCatalogItem").onclick=()=>{try{catalog.push(cleanCatalog({type:$("catType"
 function parseCSV(s){s=s.replace(/^\uFEFF/,"");let d=s.split(/\r?\n/)[0].includes(";")?";":",",rows=[],row=[],field="",quoted=false;for(let i=0;i<s.length;i++){const c=s[i];if(c==='"'){if(quoted&&s[i+1]==='"'){field+='"';i++}else quoted=!quoted}else if(!quoted&&c===d){row.push(field);field=""}else if(!quoted&&(c==="\n"||c==="\r")){if(c==="\r"&&s[i+1]==="\n")i++;row.push(field);if(row.some(v=>v.trim()))rows.push(row);row=[];field=""}else field+=c}if(quoted)throw new Error("CSV con comillas sin cerrar.");row.push(field);if(row.some(v=>v.trim()))rows.push(row);if(rows.length<2)throw new Error("CSV sin conceptos.");let head=rows.shift().map(x=>normalize(x.trim()).replace(/\s+/g,"_"));return rows.map(r=>Object.fromEntries(head.map((h,i)=>[h,r[i]??""])))}
 $("catalogFile").onchange=async()=>{const f=$("catalogFile").files[0];if(!f)return;try{const raw=await f.text(),data=f.name.toLowerCase().endsWith(".json")?JSON.parse(raw):parseCSV(raw);const arr=Array.isArray(data)?data:data.catalog;if(!Array.isArray(arr)||!arr.length)throw new Error("El catálogo está vacío.");const next=arr.map(cleanCatalog);if(confirm("Se reemplazará el catálogo actual por "+next.length+" conceptos importados. ¿Continuar?")){catalog=next;$("medSelect").value="";$("serviceSelect").value="";$("catalogStatus").textContent="Catálogo importado: "+next.length+" conceptos. Verifica los importes antes de emitir la cotización.";refreshOptions();drawCatalog();showToast(next.length+" conceptos importados.")}}catch(e){showToast("No se pudo importar: "+e.message)}finally{$("catalogFile").value=""}};
 $("exportCatalog").onclick=()=>download(JSON.stringify(catalog,null,2),"catalogo-cotizador.json","application/json");
+// Importación de una cotización PDF: lectura local, revisión y traslado explícito.
+let importData=null,originalPdfURL=null;
+const reviewFields=[
+ ["branch","Sede",1],["address","Domicilio",2],["phone","Teléfono",1],
+ ["patient","Paciente",2],["doctor","Médico",2],["issue","Fecha de emisión",1,"date"],["valid","Válido hasta",1,"date"],["type","Tipo de cotización",1],["insurance","Aseguradora / modalidad",1],
+ ["priceMode","Tarifa para nuevas partidas",2,"mode"],["schedule","Fecha de programación",1,"date"],["kam","KAM",1],["dx","DX / comentarios",4,"textarea"],["scheme","Esquema / tratamiento",4,"textarea"],
+ ["dob","Fecha de nacimiento",1,"date"],["indicationDate","Fecha de emisión de indicaciones",1,"date"],["weight","Peso (kg)",1],["height","Talla (m)",1],["bmi","IMC",1],["device","Dispositivo",1],["license","Cédula profesional",1],["specialty","Especialidad",1],["institution","Institución de cédula",2],["signature","Firma del médico",1],["fee","Honorario médico",1]
+];
+function viewOriginal(){if(originalPdfURL)window.open(originalPdfURL,"_blank","noopener")}
+$("viewImportedPdf").onclick=viewOriginal;$("viewReviewPdf").onclick=viewOriginal;
+function reviewValid(){if(!importData||!importData.meds.length&&!importData.services.length)return false;return [...importData.meds,...importData.services].every(x=>x.name.trim()&&validQty(x.qty??"")&&validPrice(x.price??"")&&validDiscount(x.discount??""))}
+function updateReviewCompare(){
+ if(!importData)return;const box=$("importCompare");box.replaceChildren();const valid=reviewValid();const original=create("div"),other=create("div");
+ original.append(create("small","Total impreso en el PDF"),create("strong",importData.sourceTotal===null?"No reconocido":fmt(importData.sourceTotal)));
+ if(valid){const tot=QuotePDF.calc(importData.meds,importData.services),difference=importData.sourceTotal===null?null:Math.round((tot.total-importData.sourceTotal)*100)/100;
+ other.append(create("small","Total recalculado con partidas"),create("strong",fmt(tot.total)));
+ const note=create("p",difference===null?"Compara el total con el documento original.":difference===0?"Los totales coinciden.":"Diferencia de "+fmt(Math.abs(difference))+". Revisa cantidades, precios y descuentos.");note.className=difference===0?"import-good":"import-alert";box.append(original,other,note)
+ }else{other.append(create("small","Total recalculado con partidas"),create("strong","Pendiente de revisión"));box.append(original,other,create("p","Completa los nombres, cantidades y precios que no se reconocieron."))}
+ $("applyImportedQuote").disabled=!valid;
+}
+function reviewInputs(){let host=$("importFields");host.replaceChildren();for(const [key,label,span,type] of reviewFields){const field=create("div",null,"field"+(span>1?" span"+span:""));const l=create("label",label);let input=type==="textarea"?create("textarea"):type==="mode"?create("select"):create("input");if(type==="mode"){for(const mode of modes)input.add(new Option(modeLabels[mode],mode));if(!modes.includes(importData.fields.priceMode))importData.fields.priceMode="optimizado"}else if(type==="date")input.type="date";else if(type==="textarea")input.rows=2;input.id="imp_"+key;l.htmlFor=input.id;input.value=importData.fields[key]??"";input.placeholder="No reconocido";input.addEventListener("input",()=>{importData.fields[key]=input.value});field.append(l,input);host.append(field)}}
+function reviewTable(kind){let isMed=kind==="med",list=isMed?importData.meds:importData.services,body=$(isMed?"importMedRows":"importServiceRows");body.replaceChildren();
+ if(!list.length){const row=create("tr"),td=create("td","No se detectaron conceptos de este tipo. Puedes añadirlos si aparecen en el PDF.","empty");td.colSpan=6;row.append(td);body.append(row);return}
+ list.forEach((item,i)=>{let tr=create("tr");
+ function editable(key,placeholder,number=false,step="1"){const inp=create("input");inp.type=number?"number":"text";inp.value=item[key]??"";inp.placeholder=placeholder;inp.setAttribute("aria-label",placeholder+" fila "+(i+1));if(number){inp.min=key==="qty"?"1":"0";inp.step=step;if(key==="discount")inp.max="100";inp.className="num-input"}else inp.className="name-input";inp.addEventListener("input",()=>{item[key]=number?(inp.value===""?null:Number(inp.value)):inp.value;updateReviewCompare()});return inp}
+ const nameCell=create("td");nameCell.append(editable("name",isMed?"Medicamento":"Servicio"));
+ if(isMed){const desc=editable("desc","Presentación");desc.style.marginTop="5px";nameCell.append(desc)}tr.append(nameCell);
+ if(isMed){const code=create("td");code.append(editable("code","Código"));tr.append(code)}
+ for(const [key,p,step] of [["qty","Cantidad","1"],["price","Precio unitario",".01"]]){const td=create("td");td.append(editable(key,p,true,step));tr.append(td)}
+ if(!isMed){const td=create("td");td.append(editable("discount","Descuento",true,".01"));tr.append(td)}
+ tr.append(create("td",item.sourceSubtotal==null?"—":fmt(item.sourceSubtotal),"money"));
+ const last=create("td"),remove=create("button","Quitar","remove");remove.type="button";remove.onclick=()=>{list.splice(i,1);reviewTable(kind);updateReviewCompare()};last.append(remove);tr.append(last);body.append(tr);
+ });
+}
+function showImported(data){importData=data;$("importReadInfo").textContent=data.fileName+" · "+data.pageCount+" página(s) · "+(data.ocrPages?"Reconocimiento OCR de "+data.ocrPages+" página(s)":"Lectura de texto del PDF");
+ const warning=$("importWarnings");warning.replaceChildren();if(data.warnings.length){warning.hidden=false;warning.append(create("strong","Puntos a revisar"));const ul=create("ul");for(const w of data.warnings)ul.append(create("li",w));warning.append(ul)}else warning.hidden=true;
+ $("importRaw").textContent=data.rawText;reviewInputs();reviewTable("med");reviewTable("service");updateReviewCompare();$("pdfImportDialog").showModal();
+}
+$("loadQuotePdf").onclick=()=>$("quotePdfFile").click();
+$("quotePdfFile").onchange=async()=>{const file=$("quotePdfFile").files[0];if(!file)return;if(originalPdfURL)URL.revokeObjectURL(originalPdfURL);
+ originalPdfURL=URL.createObjectURL(file);$("viewImportedPdf").hidden=false;$("loadQuotePdf").disabled=true;$("pdfImportStatus").textContent="Preparando lectura…";
+ try{const data=await SanarePdfReader.readPdf(file,catalog,msg=>$("pdfImportStatus").textContent=msg);$("pdfImportStatus").textContent="Lectura finalizada. Revisa las partidas antes de trasladarlas.";showImported(data)}
+ catch(e){$("pdfImportStatus").textContent="No se pudo leer el PDF: "+(e.message||"error de lectura");showToast("No se pudo importar el PDF. Consulta el mensaje de estado.")}
+ finally{$("loadQuotePdf").disabled=false;$("quotePdfFile").value=""}
+};
+$("importAddMed").onclick=()=>{if(importData){importData.meds.push({name:"",desc:"",code:"",qty:null,price:null,discount:0,sourceSubtotal:null});reviewTable("med");updateReviewCompare()}};
+$("importAddService").onclick=()=>{if(importData){importData.services.push({name:"",desc:"",code:"",qty:null,price:null,discount:0,sourceSubtotal:null});reviewTable("service");updateReviewCompare()}};
+$("applyImportedQuote").onclick=()=>{if(!reviewValid()){showToast("Revisa las cantidades y precios antes de aplicar.");return}const totals=QuotePDF.calc(importData.meds,importData.services);const different=importData.sourceTotal!==null&&Math.abs(totals.total-importData.sourceTotal)>.01;
+ if(different&&!confirm("El total recalculado no coincide con el total del PDF original. ¿Continuar con las partidas revisadas?"))return;
+ if(($("patient").value.trim()||meds.length||services.length)&&!confirm("Se sustituirán los datos y partidas de la cotización actual por los datos importados. ¿Continuar?"))return;
+ const f=importData.fields;for(const id of ids)$(id).value=String(f[id]??(id==="priceMode"?"optimizado":""));
+ if(!modes.includes($("priceMode").value))$("priceMode").value="optimizado";
+ const branch=(source.branches||[]).find(x=>normalize(x.name)===normalize($("branch").value));if(branch){if(!$("address").value)$("address").value=branch.address;if(!$("phone").value)$("phone").value=branch.phone}
+ meds=importData.meds.map(x=>({name:x.name.trim(),desc:x.desc||"",code:x.code||"",qty:Number(x.qty),price:Number(x.price),discount:0}));
+ services=importData.services.map(x=>({name:x.name.trim(),desc:x.desc||"",code:x.code||"",qty:Number(x.qty),price:Number(x.price),discount:Number(x.discount)}));
+ if(indicationURL)URL.revokeObjectURL(indicationURL);indicationURL=null;$("indication").value="";
+ $("medSearch").value="";$("serviceSearch").value="";$("medSelect").value="";$("serviceSelect").value="";refreshOptions();renderTables();$("pdfImportDialog").close();$("pdfImportStatus").textContent="Cotización importada: "+meds.length+" medicamento(s) y "+services.length+" servicio(s). Verifica los datos antes de emitir.";showToast("Cotización trasladada. Los campos y los precios siguen siendo editables.");
+};
 document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>$(b.dataset.close).close());
 $("quoteForm").addEventListener("submit",e=>e.preventDefault());
 setDates();refreshOptions();renderTables();$("catalogStatus").textContent="Catálogo SANARÉ actualizado: "+catalog.filter(x=>x.type==="medicamento").length+" medicamentos y "+catalog.filter(x=>x.type==="servicio").length+" servicios. Todos los precios son editables; si la tarifa indica $0.00, captura o confirma el importe manualmente.";

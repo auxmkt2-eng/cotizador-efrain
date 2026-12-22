@@ -33,6 +33,11 @@
     <div class="field"><label for="indication">Indicación médica (PDF/imagen)</label><div class="inline upload-row"><input id="indication" type="file" accept="application/pdf,image/*"><button type="button" id="viewIndication" class="btn outline-dark">Ver indicación</button></div><small>Consulta el archivo local y captura los datos manualmente.</small></div>
     <div class="field"><label>Histórico de cotizaciones</label><button type="button" class="btn navy" id="showHistory">Ver historial de esta sesión</button><button type="button" class="text-btn" id="importQuoteBtn">Importar cotización guardada</button><input type="file" id="importQuote" accept=".json,application/json" hidden></div>
   </div>
+  <div class="pdf-import-bar">
+    <div><strong>Cargar una cotización existente</strong><p>Importa un PDF de SANARÉ y revisa los datos, medicamentos, servicios y precios antes de trasladarlos.</p></div>
+    <div class="pdf-import-controls"><button type="button" class="btn primary" id="loadQuotePdf">Cargar PDF</button><input type="file" id="quotePdfFile" accept="application/pdf,.pdf" hidden><button type="button" class="btn outline-dark" id="viewImportedPdf" hidden>Ver PDF original</button></div>
+    <div id="pdfImportStatus" class="pdf-import-status" role="status" aria-live="polite"></div>
+  </div>
 </section>
 <section class="panel">
   <div class="section-head"><h2>Datos de la cotización</h2></div>
@@ -90,8 +95,23 @@
 <dialog id="manualDialog"><div class="dialog-head"><h2 id="manualTitle">Capturar partida</h2><button type="button" class="close" data-close="manualDialog">×</button></div><div class="grid two"><div class="field span2"><label for="manualName">Nombre</label><input id="manualName"></div><div class="field span2" id="manualDescField"><label for="manualDesc">Descripción / presentación</label><input id="manualDesc"></div><div class="field" id="manualCodeField"><label for="manualCode">Código</label><input id="manualCode"></div><div class="field"><label for="manualQty">Cantidad</label><input id="manualQty" type="number" step="1" min="1" value="1"></div><div class="field"><label for="manualPrice">Precio unitario ($)</label><input id="manualPrice" type="number" min="0" step=".01"></div><div class="field" id="manualDiscountField"><label for="manualDiscount">Descuento (%)</label><input id="manualDiscount" type="number" min="0" max="100" step=".01" value="0"></div></div><div class="final-actions"><button type="button" class="btn primary" id="manualAdd">Agregar partida</button></div></dialog>
 <dialog id="historyDialog"><div class="dialog-head"><h2>Historial de cotizaciones</h2><button type="button" class="close" data-close="historyDialog">×</button></div><p>Historial temporal de esta sesión. Para conservar una cotización, expórtala como JSON.</p><div id="historyRows"></div></dialog>
 <dialog id="previewDialog" class="pdf-dialog"><div class="dialog-head"><h2>Vista previa del PDF</h2><button type="button" class="close" data-close="previewDialog">×</button></div><iframe id="pdfFrame" title="Vista previa PDF"></iframe><div class="final-actions"><button type="button" class="btn primary" id="previewDownload">Descargar PDF</button></div></dialog>
+<dialog id="pdfImportDialog" class="import-dialog">
+  <div class="dialog-head"><h2>Revisión de cotización importada</h2><button type="button" class="close" data-close="pdfImportDialog">×</button></div>
+  <p id="importReadInfo"></p>
+  <div class="import-notice"><strong>Revisa todos los datos contra el PDF original.</strong> La lectura automática puede confundir letras, números o precios. Los campos que no están en el PDF permanecerán vacíos.</div>
+  <div class="inline import-actions"><button type="button" class="btn outline-dark" id="viewReviewPdf">Ver PDF original</button></div>
+  <div id="importWarnings" class="import-warnings" hidden></div>
+  <h3>Datos de la cotización</h3><div class="grid four" id="importFields"></div>
+  <div class="section-head"><h2>Medicamentos reconocidos</h2><button type="button" class="btn subtle" id="importAddMed">+ Añadir fila</button></div>
+  <div class="table-wrap"><table class="edit-table import-table"><thead><tr><th>Nombre / presentación</th><th>Código</th><th>Cantidad</th><th>Precio unitario</th><th>Subtotal PDF</th><th></th></tr></thead><tbody id="importMedRows"></tbody></table></div>
+  <div class="section-head import-section"><h2>Servicios reconocidos</h2><button type="button" class="btn subtle" id="importAddService">+ Añadir fila</button></div>
+  <div class="table-wrap"><table class="edit-table import-table"><thead><tr><th>Servicio</th><th>Cantidad</th><th>Precio unitario</th><th>Descuento (%)</th><th>Subtotal PDF</th><th></th></tr></thead><tbody id="importServiceRows"></tbody></table></div>
+  <div class="import-compare" id="importCompare" role="status" aria-live="polite"></div>
+  <details class="import-raw"><summary>Ver texto reconocido</summary><pre id="importRaw"></pre></details>
+  <div class="final-actions"><button type="button" class="btn outline-dark" data-close="pdfImportDialog">Cancelar</button><button type="button" class="btn primary" id="applyImportedQuote">Pasar al cotizador</button></div>
+</dialog>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="catalog-data.js"></script><script src="pdf.js"></script><script src="app.js"></script>
+<script src="catalog-data.js"></script><script src="pdf.js"></script><script src="quote-import.js"></script><script src="pdf-reader.js"></script><script src="app.js"></script>
 </body>
 </html>
 
