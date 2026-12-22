@@ -57,9 +57,34 @@ function money(s){
  if((t.match(/\./g)||[]).length>1)return null;const n=Number(t);return Number.isFinite(n)&&n>=0&&n<=1e9?Math.round(n*100)/100:null;
 }
 function moneyTokens(s){return Array.from(String(s).matchAll(/\$\s*(?:[0-9OIl][0-9OIl,. ]*\d|[0-9])(?:\.\d{2})?/g)).map(x=>money(x[0])).filter(x=>x!==null)}
-function quantity(s){let t=trim(s).replace(/^[Il]$/,"1").replace(/^O$/,"0");const m=t.match(/^\d{1,5}$/);return m&&Number(t)>0?Number(t):null}
+function quantity(s){let t=trim(s).replace(/^[\s.():]+|[\s.():]+$/g,"").replace(/^[Il|]$/,"1").replace(/^O$/,"0");const m=t.match(/^\d{1,5}$/);return m&&Number(t)>0?Number(t):null}
 function discount(s){
  let t=trim(s);if(/^[-—–−]+$/.test(t))return 0;if(!t)return null;let n=money(t.replace(/%/g,""));return n!==null&&n<=100?n:null;
+}
+// Recovers components only if the printed subtotal can be reproduced to the cent.
+function recoverMissingAmounts(row,kind){
+ const derived=[];
+ const isMed=kind==="med",p=row.price,sub=row.sourceSubtotal;
+ if(isMed)row.discount=0;
+ if(!Number.isFinite(p)||p<=0||!Number.isFinite(sub)||sub<0){row.derived=derived;return row}
+ const unitCents=Math.round(p*100),sumCents=Math.round(sub*100);
+ if(unitCents<=0){row.derived=derived;return row}
+ const lineTotal=(q,d)=>Math.round(unitCents*q*(1-d/100));
+ const goodQty=q=>Number.isInteger(q)&&q>=1&&q<=99999;
+ const hasQty=goodQty(row.qty),hasDisc=Number.isFinite(row.discount)&&row.discount>=0&&row.discount<=100;
+ if(!hasQty&&hasDisc&&row.discount<100){
+  const q=Math.round(sumCents/(unitCents*(1-row.discount/100)));
+  if(goodQty(q)&&lineTotal(q,row.discount)===sumCents){row.qty=q;derived.push("qty")}
+ }else if(!isMed&&!hasQty&&!hasDisc){
+  // A whole-number ratio gives a no-discount suggestion; other discounted quantities could also fit.
+  const q=Math.round(sumCents/unitCents);
+  if(goodQty(q)&&lineTotal(q,0)===sumCents){row.qty=q;row.discount=0;derived.push("qty","discount")}
+ }else if(!isMed&&hasQty&&!hasDisc){
+  const gross=unitCents*row.qty,d=Math.round((1-sumCents/gross)*10000)/100;
+  if(d>=0&&d<=100&&lineTotal(row.qty,d)===sumCents){row.discount=d;derived.push("discount")}
+ }
+ row.derived=derived;
+ return row;
 }
 function kindOfHeading(r){
  const n=norm(r.text);if(/^medicamentos(?:\s*\(continuaci[oó]n\))?$/.test(n))return "med";
@@ -91,8 +116,9 @@ function parseSegment(rows,kind,catalog,warnings,ix){
  const exact=matches.find(c=>norm(name).startsWith(norm(c.name)+" ")||norm(name)===norm(c.name));
  if(exact){const nLen=exact.name.length;desc=trim(name.slice(nLen));name=trim(name.slice(0,nLen))}
  else if(matches.length===1){warnings.push("Verifica nombre y código del medicamento "+(name||code)+".")}
- } else {qty=quantity(merged[1]);price=money(merged[2]);disc=discount(merged[3]);if(disc===null&&qty!==null&&price!==null&&subtotal!==null&&Math.abs(qty*price-subtotal)<.011)disc=0}
- const row={name,desc,code,qty,price,discount:disc,sourceSubtotal:subtotal};
+ } else {qty=quantity(merged[1]);price=money(merged[2]);disc=discount(merged[3])}
+ const row=recoverMissingAmounts({name,desc,code,qty,price,discount:disc,sourceSubtotal:subtotal},kind);
+ qty=row.qty;price=row.price;disc=row.discount;
  if(!name||qty===null||price===null||disc===null)warnings.push("Revisar partida "+(ix+result.length+1)+" de "+(kind==="med"?"medicamentos":"servicios")+": "+(name||"nombre no reconocido")+".");
  if(kind==="med"&&!code)warnings.push("Código no reconocido: "+(name||"medicamento")+".");
  if(qty!==null&&price!==null&&disc!==null&&subtotal!==null){const expected=Math.round(price*qty*(1-disc/100)*100)/100;if(Math.abs(expected-subtotal)>.011)warnings.push("El subtotal leído no coincide con cantidad × precio de "+(name||"una partida")+".")}
@@ -125,11 +151,12 @@ function parsePages(pages,catalog=[]){
  flush();kind=null;
  });
  const fields=readFields(firstRows);const grandRows=allRows.filter(r=>/\btotal\b/i.test(r.text)&&!tableHeader(r)&&/\$/.test(r.text));let sourceTotal=null;for(const r of grandRows){let m=r.text.match(/\bTOTAL\b\s*[:;]?\s*\$?\s*([\d,]+\.\d{2})/i);if(m){sourceTotal=money(m[1]);break}const right=trim(r.words.filter(w=>cx(w)>.80).map(w=>w.text).join(" "));const val=money(right);if(val!==null)sourceTotal=val}
+ const inferred=[...meds,...services].filter(x=>x.derived?.length);if(inferred.length)warnings.unshift("Se sugirieron cantidades o descuentos de "+inferred.length+" partida(s) a partir del precio y subtotal del PDF. Confírmalos contra el original; si faltaban cantidad y descuento de un servicio, se sugirió descuento 0 únicamente cuando los importes coinciden.");
  if(!fields.patient)warnings.push("No se reconoció el nombre del paciente.");if(!fields.doctor)warnings.push("No se reconoció el médico.");if(!fields.issue||!fields.valid)warnings.push("Revisa las fechas de emisión y vigencia.");if(!meds.length&&!services.length)warnings.push("No se reconocieron partidas de medicamentos o servicios.");
  if(sourceTotal===null)warnings.push("No se reconoció el total impreso; compáralo con el PDF original.");
  return {fields,meds,services,sourceTotal,warnings:[...new Set(warnings)],rawText:allRows.map(r=>r.text).join("\n")};
 }
-const api={parsePages,groupRows,textWords,tsvWords,wordsFromItem,money,date};
+const api={parsePages,groupRows,textWords,tsvWords,wordsFromItem,money,date,recoverMissingAmounts};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.SanareQuoteImport=api;
 })(typeof globalThis!=="undefined"?globalThis:this);
 
