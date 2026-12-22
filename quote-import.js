@@ -27,10 +27,10 @@ function groupRows(words){
 }
 const labels={
  branch:/\bSede\s*[:;]?/i,phone:/\bTel(?:[eé]fono)?\s*[:;]?/i,patient:/\bPaciente\s*[:;]?/i,doctor:/\bM[eé]dico\s*[:;]?/i,
- insurance:/\bAseguradora\s*(?:[/|]\s*)?Modalidad\s*[:;]?/i,issue:/\bFecha\s+de\s+emisi[oó]n\s*[:;]?/i,
+ insurance:/\bAseguradora\s*(?:[/|]\s*)?Modalidad\s*[:;]?/i,issue:/\bFecha\s+de\s+emi\s*s?\s*i\s*[oó]\s*n\b(?!\s+de\s+indicaciones)\s*[:;]?/i,
  valid:/\b(?:Presupuesto\s+)?v[aá]lido\s+hasta\s*[:;]?/i,dx:/\b(?:DX|D[Xx])\s*[/|]?\s*Comentarios\s*[:;]?/i,
  scheme:/\bEsquema\s*[/|]?\s*(?:o\s+)?Tratamiento\s*[:;]?/i,kam:/\bKAM\s*[:;]?/i,schedule:/\bFecha\s+(?:de\s+)?programaci[oó]n\s*[:;]?/i,
- dob:/\bFecha\s+de\s+nacimiento\s*[:;]?/i,indicationDate:/\bFecha\s+de\s+emisi[oó]n\s+de\s+indicaciones\s*[:;]?/i,
+ dob:/\bFecha\s+de\s+nacimiento\s*[:;]?/i,indicationDate:/\bFecha\s+de\s+emi\s*s?\s*i\s*[oó]\s*n\s+de\s+indicaciones\s*[:;]?/i,
  weight:/\bPeso(?:\s*\(kg\))?\s*[:;]?/i,height:/\bTalla(?:\s*\(m\))?\s*[:;]?/i,bmi:/\bIMC(?:\s*\(kg\/m[²2]\))?\s*[:;]?/i,
  device:/\bDispositivo\s*[:;]?/i,license:/\bC[eé]dula\s+profesional(?:\s+del\s+m[eé]dico)?\s*[:;]?/i,
  specialty:/\bEspecialidad\s*[:;]?/i,institution:/\bInstituci[oó]n\s+que\s+expide\s+la\s+c[eé]dula\s*[:;]?/i,signature:/\bFirma\s+del\s+m[eé]dico\s*[:;]?/i,fee:/\bHonorario\s+m[eé]dico\s*[:;]?/i
@@ -131,7 +131,7 @@ function readFields(rows){
  // Address is the text between the Sede and Tel. fields on the left side of the page.
  const branch=rowValue(rows,"branch"),phone=rowValue(rows,"phone");if(branch.index>=0){const left=trim(rows[branch.index].words.filter(w=>cx(w)<.64).map(w=>w.text).join(" "));fields.branch=afterLabel(left,"branch")||fields.branch;}if(branch.index>=0&&phone.index>branch.index){const ls=rows.slice(branch.index+1,phone.index).map(r=>trim(r.words.filter(w=>cx(w)<.64).map(w=>w.text).join(" "))).filter(x=>x&&!/^(SANAR[EÉ]|SANAR Y ESPERANZA)/i.test(x));if(ls.length)fields.address=trim(ls.join(" "))}
  if(fields.phone){let p=fields.phone.match(/(?:\+?52\s*)?(?:[0-9][\s-]*){10,13}/);if(p)fields.phone=trim(p[0])}
- for(const r of rows){let n=norm(r.text);if(/^bioequivalente$/.test(n)){fields.type="BIOEQUIVALENTE";break}if(/^(patente(?:\s*[/|-]\s*innovador)?|innovador(?:\s*[/|-]\s*patente)?)$/.test(n)){fields.type=trim(r.text).toUpperCase();break}}
+ for(const r of rows){let n=norm(r.text);if(/^bioequivalente$/.test(n.replace(/\s+/g,""))){fields.type="BIOEQUIVALENTE";break}if(/^(patente(?:\s*[/|-]\s*innovador)?|innovador(?:\s*[/|-]\s*patente)?)$/.test(n)){fields.type=trim(r.text).toUpperCase();break}}
  const sch=rowValue(rows,"scheme");if(sch.index>=0){const row=rows[sch.index];const left=trim(row.words.filter(w=>cx(w)<.466).map(w=>w.text).join(" "));const val=afterLabel(left,"scheme");if(val)fields.scheme=val;for(let i=sch.index+1;i<Math.min(rows.length,sch.index+3);i++){let r=rows[i];if(kindOfHeading(r)||fieldLabelSet.some(p=>p.test(r.text)))break;let text=trim(r.words.filter(w=>cx(w)<.466).map(w=>w.text).join(" "));if(text&&!/^(COTIZACI[ÓO]N|SANAR[EÉ])$/i.test(text))fields.scheme=trim((fields.scheme||"")+" "+text);}}
  const dx=rowValue(rows,"dx");if(dx.index>=0){for(let i=dx.index+1;i<Math.min(rows.length,dx.index+3);i++){let r=rows[i];if(kindOfHeading(r)||fieldLabelSet.some(p=>p.test(r.text)))break;let text=trim(r.text);if(text)fields.dx=trim((fields.dx||"")+" "+text);}}
  const modality=norm(fields.insurance||"");if(modality.includes("optimizado"))fields.priceMode="optimizado";else if(modality.includes("bolsillo")||modality==="particular")fields.priceMode="bolsillo";else if(modality.includes("pmp"))fields.priceMode="pmp";else if(modality.includes("aseguradora"))fields.priceMode="aseguradora";

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>COTIZACION EFRAIN KAMARIN | SANARÉ</title>
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
 <header class="topbar">
@@ -81,7 +81,7 @@
 </section>
 <section class="panel total-panel">
   <div class="section-head"><h2>Resumen de la cotización</h2></div>
-  <div class="totals"><div><span>Subtotal medicamentos</span><strong id="totalMed">$0.00</strong></div><div><span>Subtotal servicios</span><strong id="totalService">$0.00</strong></div><div><span>IVA sobre servicios (16%)</span><strong id="totalTax">$0.00</strong></div><div class="grand"><span>Total</span><strong id="totalGrand">$0.00</strong></div></div>
+  <p id="draftNotice" class="import-warnings" role="status" hidden></p><div class="totals"><div><span>Subtotal medicamentos</span><strong id="totalMed">$0.00</strong></div><div><span>Subtotal servicios</span><strong id="totalService">$0.00</strong></div><div><span>IVA sobre servicios (16%)</span><strong id="totalTax">$0.00</strong></div><div class="grand"><span>Total</span><strong id="totalGrand">$0.00</strong></div></div>
   <div class="output-settings"><details><summary>Configuración del PDF</summary><div class="grid four">
   <div class="field span2"><label for="logoFile">Logotipo oficial (opcional)</label><input id="logoFile" type="file" accept="image/png,image/jpeg,image/webp"><small>Si no cargas uno, se usa una recreación tipográfica.</small></div>
   <div class="field span2"><label for="qrFile">Imagen del QR oficial (opcional)</label><input id="qrFile" type="file" accept="image/png,image/jpeg,image/webp"><small>El QR debe corresponder a la cotización o sitio autorizado.</small></div>
@@ -98,7 +98,7 @@
 <dialog id="pdfImportDialog" class="import-dialog">
   <div class="dialog-head"><h2>Revisión de cotización importada</h2><button type="button" class="close" data-close="pdfImportDialog">×</button></div>
   <p id="importReadInfo"></p>
-  <div class="import-notice"><strong>Revisa todos los datos contra el PDF original.</strong> La lectura automática puede confundir letras, números o precios. Los campos que no están en el PDF permanecerán vacíos.</div>
+  <div class="import-notice"><strong>Revisa todos los datos contra el PDF original.</strong> La lectura automática puede confundir letras, números o precios. Puedes pasar al cotizador aunque falten datos; complétalos en la captura antes de emitir el PDF.</div>
   <div class="inline import-actions"><button type="button" class="btn outline-dark" id="viewReviewPdf">Ver PDF original</button></div>
   <div id="importWarnings" class="import-warnings" hidden></div>
   <h3>Datos de la cotización</h3><div class="grid four" id="importFields"></div>
@@ -111,7 +111,7 @@
   <div class="final-actions"><button type="button" class="btn outline-dark" data-close="pdfImportDialog">Cancelar</button><button type="button" class="btn primary" id="applyImportedQuote">Pasar al cotizador</button></div>
 </dialog>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="catalog-data.js"></script><script src="pdf.js"></script><script src="quote-import.js"></script><script src="pdf-reader.js"></script><script src="app.js"></script>
+<script src="catalog-data.js"></script><script src="pdf.js"></script><script src="quote-import.js?v=5"></script><script src="pdf-reader.js"></script><script src="app.js?v=5"></script>
 </body>
 </html>
 
