@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>COTIZACION EFRAIN KAMARIN | SANARÉ</title>
-<link rel="stylesheet" href="styles.css?v=6">
+<link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
 <header class="topbar">
@@ -86,11 +86,23 @@
   <div class="field span2"><label for="logoFile">Logotipo oficial (opcional)</label><input id="logoFile" type="file" accept="image/png,image/jpeg,image/webp"><small>Si no cargas uno, se usa una recreación tipográfica.</small></div>
   <div class="field span2"><label for="qrFile">Imagen del QR oficial (opcional)</label><input id="qrFile" type="file" accept="image/png,image/jpeg,image/webp"><small>El QR original se conserva automáticamente cuando se encuentra al importar el PDF. Puedes sustituirlo por la imagen oficial.</small><div class="qr-preview-line"><img id="qrPreview" alt="QR de la cotización" hidden><span id="qrStatus"></span><button type="button" class="btn outline-dark" id="clearQR" hidden>Quitar QR</button></div></div>
   </div></details></div>
-  <div class="final-actions"><button type="button" class="btn subtle" id="saveScheme">Guardar esquema de captura</button><button type="button" class="btn outline-dark" id="saveQuote">Guardar cotización JSON</button><button type="button" class="btn navy" id="previewPDF">Vista previa PDF</button><button type="button" class="btn primary" id="downloadPDF">Descargar cotización PDF</button></div>
-  <p class="privacy">Los datos y archivos de los pacientes permanecen en este navegador durante la sesión. No se envían a servidores. Guarda los archivos exportados en una ubicación autorizada.</p>
+  <div class="dashboard-sync-box">
+    <div><strong>Dashboard INNVIDA</strong><p id="dashboardSyncStatus" role="status" aria-live="polite">Al guardar el esquema, se registra la cotización en el dashboard automáticamente.</p><small id="dashboardAccount">Conexión a Firebase requerida</small></div>
+    <div class="dashboard-sync-actions"><button type="button" class="btn outline-dark" id="dashboardConnect">Conectar cuenta</button><button type="button" class="btn outline-dark" id="dashboardLogout" hidden>Cerrar sesión</button></div>
+  </div>
+  <div class="final-actions"><button type="button" class="btn primary" id="saveScheme">Guardar esquema de captura</button><button type="button" class="btn outline-dark" id="saveQuote">Guardar cotización JSON</button><button type="button" class="btn navy" id="previewPDF">Vista previa PDF</button><button type="button" class="btn primary" id="downloadPDF">Descargar cotización PDF</button></div>
+  <p class="privacy">Al guardar el esquema se envían los datos comerciales de la cotización a Firebase INNVIDA: paciente, médico, KAM, sede, modalidad, importes y conceptos. Los archivos originales, fotografías, indicaciones y datos clínicos adicionales permanecen en el navegador. Utiliza únicamente una cuenta autorizada.</p>
 </section>
 </form>
 </main>
+<dialog id="dashboardAuthDialog" class="dashboard-auth-dialog">
+ <div class="dialog-head"><h2>Conectar con el dashboard</h2></div>
+ <p>Usa tu cuenta autorizada de Firebase para guardar cotizaciones de Efraín.</p>
+ <div class="field"><label for="dashboardEmail">Correo electrónico</label><input id="dashboardEmail" type="email" autocomplete="username"></div>
+ <div class="field"><label for="dashboardPassword">Contraseña</label><input id="dashboardPassword" type="password" autocomplete="current-password"></div>
+ <p id="dashboardAuthError" role="status" aria-live="polite"></p>
+ <div class="final-actions"><button type="button" class="btn outline-dark" id="dashboardAuthCancel">Cancelar</button><button type="button" class="btn primary" id="dashboardSignIn">Iniciar sesión</button></div>
+</dialog>
 <dialog id="catalogDialog"><div class="dialog-head"><h2>Catálogo de medicamentos y servicios</h2><button class="close" type="button" data-close="catalogDialog">×</button></div><p>Consulta las cuatro tarifas de la base SANARÉ o importa un catálogo nuevo. Los importes son editables antes y después de agregar una partida.</p><div class="inline"><input type="file" id="catalogFile" accept=".csv,.json,text/csv,application/json"><button type="button" class="btn navy" id="exportCatalog">Exportar catálogo</button></div><small>CSV o JSON. Columnas: tipo, codigo, nombre, descripcion, precio. Tipo: medicamento o servicio.</small><div class="grid four"><div class="field"><label for="catType">Tipo</label><select id="catType"><option value="medicamento">Medicamento</option><option value="servicio">Servicio</option></select></div><div class="field"><label for="catCode">Código</label><input id="catCode" placeholder="Código"></div><div class="field span2"><label for="catName">Nombre</label><input id="catName" placeholder="Nombre"></div><div class="field span3"><label for="catDesc">Descripción / presentación</label><input id="catDesc"></div><div class="field"><label for="catPrice">Precio</label><input id="catPrice" type="number" min="0" step=".01"></div></div><button type="button" class="btn primary" id="addCatalogItem">Agregar al catálogo</button><div class="table-wrap catalog-table"><table class="edit-table"><thead><tr><th>Tipo</th><th>Código</th><th>Nombre / presentación</th><th>PMP</th><th>Bolsillo</th><th>Optimizado</th><th>Aseguradora</th><th></th></tr></thead><tbody id="catalogRows"></tbody></table></div></dialog>
 <dialog id="manualDialog"><div class="dialog-head"><h2 id="manualTitle">Capturar partida</h2><button type="button" class="close" data-close="manualDialog">×</button></div><div class="grid two"><div class="field span2"><label for="manualName">Nombre</label><input id="manualName"></div><div class="field span2" id="manualDescField"><label for="manualDesc">Descripción / presentación</label><input id="manualDesc"></div><div class="field" id="manualCodeField"><label for="manualCode">Código</label><input id="manualCode"></div><div class="field"><label for="manualQty">Cantidad</label><input id="manualQty" type="number" step="1" min="1" value="1"></div><div class="field"><label for="manualPrice">Precio unitario ($)</label><input id="manualPrice" type="number" min="0" step=".01"></div><div class="field" id="manualDiscountField"><label for="manualDiscount">Descuento (%)</label><input id="manualDiscount" type="number" min="0" max="100" step=".01" value="0"></div></div><div class="final-actions"><button type="button" class="btn primary" id="manualAdd">Agregar partida</button></div></dialog>
 <dialog id="historyDialog"><div class="dialog-head"><h2>Historial de cotizaciones</h2><button type="button" class="close" data-close="historyDialog">×</button></div><p>Historial temporal de esta sesión. Para conservar una cotización, expórtala como JSON.</p><div id="historyRows"></div></dialog>
@@ -111,7 +123,7 @@
   <div class="final-actions"><button type="button" class="btn outline-dark" data-close="pdfImportDialog">Cancelar</button><button type="button" class="btn primary" id="applyImportedQuote">Pasar al cotizador</button></div>
 </dialog>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="catalog-data.js"></script><script src="pdf.js?v=6"></script><script src="quote-import.js?v=5"></script><script src="pdf-reader.js?v=6"></script><script src="app.js?v=6"></script>
+<script src="catalog-data.js"></script><script src="pdf.js?v=6"></script><script src="quote-import.js?v=5"></script><script src="pdf-reader.js?v=6"></script><script src="app.js?v=7"></script>
 </body>
 </html>
 

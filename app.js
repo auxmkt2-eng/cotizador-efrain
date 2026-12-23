@@ -20,7 +20,57 @@ $("issue").addEventListener("change",()=>{if(!$("issue").value)return;let d=new 
 function calcBMI(){const h=Number($("height").value),w=Number($("weight").value);$("bmi").value=h>0&&w>0?(w/(h*h)).toFixed(1):""}
 $("height").addEventListener("input",calcBMI);$("weight").addEventListener("input",calcBMI);
 function fieldValues(){return Object.fromEntries(ids.map(id=>[id,$(id).value.trim()]))}
-function state(){return {version:1,fields:fieldValues(),meds:structuredClone(meds),services:structuredClone(services),logo,qr}}
+let cloudQuoteId=null,cloudSavedPatient="",cloudBusy=false,cloudModule=null,pendingCloudSave=false,cloudReviewedForLogin=false;
+const validCloudId=id=>typeof id==="string"&&/^efr-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id);
+function state(){if(!cloudQuoteId&&globalThis.crypto?.randomUUID)cloudQuoteId="efr-"+crypto.randomUUID();return {version:1,cloudQuoteId,fields:fieldValues(),meds:structuredClone(meds),services:structuredClone(services),logo,qr}}
+function cloudStatus(message,kind="info"){$("dashboardSyncStatus").textContent=message;$("dashboardSyncStatus").dataset.state=kind}
+function resetCloudIdentity(){cloudQuoteId=null;cloudSavedPatient="";cloudStatus("Esta captura aún no se ha guardado en el dashboard.")}
+function cloudLock(on){cloudBusy=on;for(const id of ["saveScheme","newQuote","loadQuotePdf","importQuoteBtn","showHistory","loadScheme","dashboardConnect","dashboardLogout"])$(id).disabled=on}
+async function cloudApi(){if(!cloudModule)cloudModule=import("./dashboard-sync.mjs?v=7").catch(e=>{cloudModule=null;throw e});return cloudModule}
+function cloudError(e){const code=String(e?.code||"");if(code.includes("permission-denied"))return "Firebase rechazó la operación. Revisa los permisos de esta cuenta.";if(code.includes("auth/"))return "No fue posible iniciar sesión. Verifica tus datos y la configuración de Firebase Authentication.";if(code.includes("unavailable")||code.includes("network")||!navigator.onLine)return "Sin conexión con Firebase. Intenta de nuevo; el folio se conserva.";return e?.message||"No se pudo confirmar el guardado."}
+function cloudAccount(user){$("dashboardConnect").hidden=!!user;$("dashboardLogout").hidden=!user;$("dashboardAccount").textContent=user?"Conectado a Firebase":"Conexión a Firebase requerida"}
+function openCloudLogin(saveAfter){pendingCloudSave=saveAfter;$("dashboardAuthError").textContent="";$("dashboardPassword").value="";$("dashboardAuthDialog").showModal()}
+async function loginCloud(){
+  const email=$("dashboardEmail").value.trim(),password=$("dashboardPassword").value;if(!email||!password){$("dashboardAuthError").textContent="Ingresa correo y contraseña de Firebase.";return}
+  $("dashboardSignIn").disabled=true;$("dashboardAuthCancel").disabled=true;$("dashboardAuthError").textContent="Verificando acceso...";
+  try{const api=await cloudApi(),user=await api.login(email,password);await api.checkWriter(user);cloudAccount(user);$("dashboardPassword").value="";const save=pendingCloudSave;pendingCloudSave=false;$("dashboardAuthDialog").close();if(save)await saveSchemeCloud(cloudReviewedForLogin);else cloudStatus("Cuenta autorizada. Guarda el esquema para enviar la cotización.")}
+  catch(e){try{const api=await cloudApi();await api.logout()}catch(_){}cloudAccount(null);$("dashboardAuthError").textContent=cloudError(e)}
+  finally{$("dashboardPassword").value="";$("dashboardSignIn").disabled=false;$("dashboardAuthCancel").disabled=false}
+}
+$("dashboardSignIn").onclick=loginCloud;
+$("dashboardPassword").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();if(!$("dashboardSignIn").disabled)loginCloud()}});
+$("dashboardAuthCancel").onclick=()=>{pendingCloudSave=false;$("dashboardPassword").value="";$("dashboardAuthDialog").close()};
+$("dashboardAuthDialog").addEventListener("cancel",e=>{if($("dashboardSignIn").disabled)e.preventDefault();else{pendingCloudSave=false;$("dashboardPassword").value=""}});
+$("dashboardConnect").onclick=async()=>{try{const api=await cloudApi(),user=await api.currentUser();if(user){await api.checkWriter(user);cloudAccount(user);cloudStatus("Cuenta autorizada.");return}openCloudLogin(false)}catch(e){cloudStatus(cloudError(e),"error");openCloudLogin(false)}};
+$("dashboardLogout").onclick=async()=>{try{await (await cloudApi()).logout();cloudAccount(null);cloudStatus("Sesión cerrada. Los registros guardados permanecen en el dashboard.")}catch(e){cloudStatus(cloudError(e),"error")}};
+async function saveSchemeCloud(skipReview=false){
+ if(cloudBusy)return;
+ if(!validate())return;
+ const name=$("scheme").value.trim();
+ if(!name||!$("kam").value.trim()||!$("branch").value.trim()){showToast("Completa esquema, KAM y sede.");return}
+ if(importNeedsVerification&&skipReview!==true&&!confirm("¿Confirmas que revisaste los datos, cantidades y precios del PDF original antes de guardarlos en el dashboard?"))return;
+ if(cloudSavedPatient&&normalize(cloudSavedPatient)!==normalize($("patient").value.trim())){
+   showToast("El paciente ha cambiado. Inicia una nueva cotización para evitar sobrescribir la anterior.");return;
+ }
+ cloudLock(true);let slowTimer;
+ try{
+   cloudStatus("Conectando con el dashboard…","pending");const api=await cloudApi(),user=await api.currentUser();
+   if(!user){cloudLock(false);cloudAccount(null);cloudReviewedForLogin=true;openCloudLogin(true);return}
+   await api.checkWriter(user);cloudAccount(user);
+   if(!cloudQuoteId)cloudQuoteId="efr-"+crypto.randomUUID();
+   const q=state(),capturedPatient=q.fields.patient;
+   cloudSavedPatient=capturedPatient;
+   cloudStatus("Guardando cotización en Firebase. Espera confirmación…","pending");
+   slowTimer=setTimeout(()=>cloudStatus("Todavía no hay confirmación del servidor. Mantén esta página abierta; el mismo folio evita duplicados.","pending"),15000);
+   const result=await api.persistQuote(q);
+   const tmpl={cloudQuoteId:q.cloudQuoteId,name,meds:structuredClone(q.meds),services:structuredClone(q.services)};
+   const ix=schemes.findIndex(x=>x.cloudQuoteId===q.cloudQuoteId);if(ix<0)schemes.push(tmpl);else schemes[ix]=tmpl;refreshSchemes();
+   const hx=history.findIndex(x=>x.cloudQuoteId===q.cloudQuoteId);if(hx>=0)history.splice(hx,1);snapshot(q);
+   cloudStatus("Guardada en el dashboard · "+result.folio+" · "+fmt(result.total),"ok");
+   showToast("Cotización guardada en el dashboard.");
+ }catch(e){cloudStatus("No se confirmó el guardado. "+cloudError(e),"error");showToast("No se confirmó el guardado. Revisa la conexión.")}
+ finally{clearTimeout(slowTimer);cloudLock(false)}
+}
 function normalize(s){return String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()}
 function validPrice(v){return v!=null&&String(v).trim()!==""&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=1e9}
 function validQty(v){return v!=null&&String(v).trim()!==""&&Number.isInteger(Number(v))&&Number(v)>=1&&Number(v)<=99999}
@@ -85,11 +135,11 @@ $("previewDownload").onclick=()=>{if(lastPDF&&lastState){download(lastPDF,fileNa
 $("saveQuote").onclick=()=>{if(!validate())return;let q=snapshot();download(JSON.stringify(q,null,2),fileName(q.fields,"json"),"application/json");showToast("Cotización guardada. Resguarda el archivo de forma segura.")};
 function cleanItem(x,isService){const name=String(x?.name||"").trim();if(!name||!validQty(x.qty)||!validPrice(x.price)||isService&&!validDiscount(x.discount??0))throw new Error("Partida no válida");return {name,code:String(x.code||""),desc:String(x.desc||""),qty:+x.qty,price:+x.price,discount:isService?+(x.discount||0):0}}
 function safeImage(d){if(!d||typeof d!=="object")return null;if(typeof d.data!=="string"||!d.data.startsWith("data:image/jpeg;base64,")||!Number.isFinite(d.width)||!Number.isFinite(d.height)||d.width<=0||d.height<=0||d.width>2000||d.height>2000||d.data.length>3000000)return null;return {data:d.data,width:d.width,height:d.height}}
-function restore(q){if(!q||!q.fields||!Array.isArray(q.meds)||!Array.isArray(q.services))throw new Error("Formato de cotización no válido");const m=q.meds.map(x=>cleanItem(x,false)),s=q.services.map(x=>cleanItem(x,true));for(const id of ids)$(id).value=String(q.fields[id]??(id==="priceMode"?"optimizado":""));if(!modes.includes($("priceMode").value))$("priceMode").value="optimizado";meds=m;services=s;importedSourceTotal=null;importNeedsVerification=false;refreshOptions();setSelectedPrice("medicamento");setSelectedPrice("servicio");logo=safeImage(q.logo);qr=safeImage(q.qr);refreshLogo();refreshQR();renderTables()}
+function restore(q){if(cloudBusy)throw new Error("Espera a que termine el guardado.");if(!q||!q.fields||!Array.isArray(q.meds)||!Array.isArray(q.services))throw new Error("Formato de cotización no válido");const m=q.meds.map(x=>cleanItem(x,false)),s=q.services.map(x=>cleanItem(x,true));for(const id of ids)$(id).value=String(q.fields[id]??(id==="priceMode"?"optimizado":""));if(!modes.includes($("priceMode").value))$("priceMode").value="optimizado";meds=m;services=s;cloudQuoteId=validCloudId(q.cloudQuoteId)?q.cloudQuoteId:null;cloudSavedPatient=cloudQuoteId?String(q.fields.patient||""):"";cloudStatus(cloudQuoteId?"Captura recuperada. Al guardarla se actualizará su mismo folio.":"Captura recuperada sin folio remoto.");importedSourceTotal=null;importNeedsVerification=false;refreshOptions();setSelectedPrice("medicamento");setSelectedPrice("servicio");logo=safeImage(q.logo);qr=safeImage(q.qr);refreshLogo();refreshQR();renderTables()}
 $("importQuoteBtn").onclick=()=>$("importQuote").click();$("importQuote").onchange=async()=>{let f=$("importQuote").files[0];if(!f)return;try{let obj=JSON.parse(await f.text());if(!confirm("Se reemplazará la captura actual por la cotización importada. ¿Continuar?"))return;restore(obj);showToast("Cotización importada.")}catch(e){showToast("No se pudo importar: "+e.message)}finally{$("importQuote").value=""}};
 $("showHistory").onclick=()=>{let list=$("historyRows");list.replaceChildren();if(!history.length)list.append(create("p","No hay cotizaciones guardadas en esta sesión."));history.forEach((q)=>{const el=create("div",null,"history-entry"),text=create("div"),name=create("strong",q.fields.patient||"Sin paciente"),t=QuotePDF.calc(q.meds,q.services);text.append(name,create("small",(q.fields.issue||"")+" · "+fmt(t.total)));const button=create("button","Abrir","btn subtle");button.type="button";button.onclick=()=>{if(confirm("¿Reemplazar la captura actual?")){restore(q);$("historyDialog").close();showToast("Cotización recuperada.")}};el.append(text,button);list.append(el)});$("historyDialog").showModal()};
 function refreshSchemes(){const sel=$("schemeSelect");sel.replaceChildren(new Option("— Seleccionar esquema guardado —",""));schemes.forEach((s,i)=>sel.add(new Option(s.name,String(i))))}
-$("saveScheme").onclick=()=>{const name=$("scheme").value.trim();if(missingItems()){showToast("Completa las partidas antes de guardar el esquema.");return}if(!name||(!meds.length&&!services.length)){showToast("Captura el nombre del esquema y al menos una partida.");return}if(!confirm("Guardar el esquema solo como plantilla de captura sin datos del paciente. ¿Continuar?"))return;schemes.push({name,meds:structuredClone(meds),services:structuredClone(services)});refreshSchemes();showToast("Esquema guardado durante esta sesión.")};
+$("saveScheme").onclick=saveSchemeCloud;
 $("loadScheme").onclick=()=>{const s=schemes[Number($("schemeSelect").value)];if($("schemeSelect").value===""||!s){showToast("Selecciona un esquema guardado.");return}if(!confirm("Se reemplazarán los medicamentos y servicios actuales. Verifica las indicaciones médicas vigentes. ¿Continuar?"))return;meds=structuredClone(s.meds);services=structuredClone(s.services);$("scheme").value=s.name;renderTables()};
 function viewIndication(){if(!indicationURL){showToast("Selecciona primero un archivo de indicación médica.");return}window.open(indicationURL,"_blank","noopener")}
 $("viewIndication").onclick=viewIndication;$("viewIndicationTop").onclick=viewIndication;$("indication").onchange=()=>{if(indicationURL)URL.revokeObjectURL(indicationURL);let f=$("indication").files[0];indicationURL=f?URL.createObjectURL(f):null;if(f)showToast("Indicación cargada localmente.")};
@@ -98,7 +148,7 @@ function refreshLogo(){const img=$("brandLogo");if(logo){img.src=logo.data;img.h
 async function imageFile(file){if(!file) return null;const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();let scale=Math.min(1,500/Math.max(img.width,img.height));const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));const ctx=canvas.getContext("2d");ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);return {data:canvas.toDataURL("image/jpeg",.97),width:canvas.width,height:canvas.height}}finally{URL.revokeObjectURL(url)}}
 $("logoFile").onchange=async()=>{try{logo=await imageFile($("logoFile").files[0]);refreshLogo();showToast("Logotipo actualizado.")}catch(e){showToast("No se pudo leer el logotipo.")}};$("qrFile").onchange=async()=>{try{qr=await imageFile($("qrFile").files[0]);refreshQR();showToast("QR actualizado. Comprueba su lectura antes de compartir.")}catch(e){showToast("No se pudo leer el QR.")}};
 $("clearQR").onclick=()=>{qr=null;$("qrFile").value="";refreshQR()};
-function reset(){if(!confirm("¿Iniciar una cotización nueva? Guarda la captura actual si deseas conservarla."))return;$("quoteForm").reset();setDates();meds=[];services=[];importedSourceTotal=null;importNeedsVerification=false;qr=null;refreshQR();if(indicationURL)URL.revokeObjectURL(indicationURL);indicationURL=null;refreshOptions();renderTables();window.scrollTo({top:0,behavior:"smooth"});showToast("Nueva cotización iniciada.")}
+function reset(){if(cloudBusy)return;if(!confirm("¿Iniciar una cotización nueva? Guarda la captura actual si deseas conservarla."))return;$("quoteForm").reset();resetCloudIdentity();setDates();meds=[];services=[];importedSourceTotal=null;importNeedsVerification=false;qr=null;refreshQR();if(indicationURL)URL.revokeObjectURL(indicationURL);indicationURL=null;refreshOptions();renderTables();window.scrollTo({top:0,behavior:"smooth"});showToast("Nueva cotización iniciada.")}
 $("newQuote").onclick=reset;
 function drawCatalog(){const body=$("catalogRows");body.replaceChildren();catalog.forEach((c,i)=>{let row=create("tr");row.append(create("td",c.type),create("td",c.code),create("td",c.name+(c.desc?" — "+c.desc:"")),...["pmp","bolsillo","optimizado","aseguradora"].map(mode=>{const n=rateFor(c,mode);return create("td",Number.isFinite(n)?fmt(n):"—","money")}));let cell=create("td"),btn=create("button","Quitar","remove");btn.type="button";btn.onclick=()=>{catalog.splice(i,1);drawCatalog();refreshOptions()};cell.append(btn);row.append(cell);body.append(row)})}
 $("openCatalog").onclick=()=>{drawCatalog();$("catalogDialog").showModal()};
@@ -163,9 +213,9 @@ $("quotePdfFile").onchange=async()=>{const file=$("quotePdfFile").files[0];if(!f
 };
 $("importAddMed").onclick=()=>{if(importData){importData.meds.push({name:"",desc:"",code:"",qty:null,price:null,discount:0,sourceSubtotal:null});reviewTable("med");updateReviewCompare()}};
 $("importAddService").onclick=()=>{if(importData){importData.services.push({name:"",desc:"",code:"",qty:null,price:null,discount:0,sourceSubtotal:null});reviewTable("service");updateReviewCompare()}};
-$("applyImportedQuote").onclick=()=>{if(!importData)return;
+$("applyImportedQuote").onclick=()=>{if(!importData||cloudBusy)return;
  if(($("patient").value.trim()||meds.length||services.length)&&!confirm("Se sustituirán los datos y partidas de la cotización actual por los datos importados. ¿Continuar?"))return;
- const f=importData.fields;for(const id of ids)$(id).value=String(f[id]??(id==="priceMode"?"optimizado":""));
+ resetCloudIdentity();const f=importData.fields;for(const id of ids)$(id).value=String(f[id]??(id==="priceMode"?"optimizado":""));
  if(!modes.includes($("priceMode").value))$("priceMode").value="optimizado";
  const branch=(source.branches||[]).find(x=>normalize(x.name)===normalize($("branch").value));if(branch){if(!$("address").value)$("address").value=branch.address;if(!$("phone").value)$("phone").value=branch.phone}
  const draftItem=(x,isService)=>({name:String(x.name??"").trim(),desc:x.desc||"",code:x.code||"",qty:validQty(x.qty)?Number(x.qty):null,price:validPrice(x.price)?Number(x.price):null,discount:isService?(validDiscount(x.discount)?Number(x.discount):null):0,sourceSubtotal:x.sourceSubtotal??null,derived:x.derived||[]});

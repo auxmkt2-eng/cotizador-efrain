@@ -1,0 +1,61 @@
+// IMPORTANTE: fragmento para integrar DENTRO de:
+// match /databases/{database}/documents { ... }
+// del proyecto Firebase cotizador-30. No reemplaza las reglas existentes.
+// Si existe un match comodín que permita acceso público, las reglas de abajo
+// NO lo revocan: elimina o limita el acceso amplio con un administrador antes de usar datos reales.
+
+function efPermiso(campo) {
+  return request.auth != null
+    && exists(/databases/$(database)/documents/cotizaciones_efrain_accesos/$(request.auth.uid))
+    && get(/databases/$(database)/documents/cotizaciones_efrain_accesos/$(request.auth.uid)).data.get(campo, false) == true;
+}
+function efCamposCaptura() {
+  return [
+    'schemaVersion','origen','marca','moneda','ownerUid','folio',
+    'paciente','medico','kam','aseguradora','sede','telefono','direccion','esquema','tipo','tarifa',
+    'fechaEmision','fechaValidez','fechaProgramacion','medicamentos','servicios',
+    'subtotalMedicamentos','subtotalServicios','ivaServicios','total','updatedAt'
+  ];
+}
+function efCotizacionValida(d) {
+  return d.keys().hasAll(efCamposCaptura())
+    && d.schemaVersion == 1 && d.origen == 'SANARE_EFRAIN'
+    && d.marca == 'SANARE' && d.moneda == 'MXN'
+    && d.ownerUid == request.auth.uid && d.folio is string
+    && d.paciente is string && d.paciente.size() > 0
+    && d.medico is string && d.medico.size() > 0
+    && d.kam is string && d.kam.size() > 0
+    && d.sede is string && d.sede.size() > 0
+    && d.esquema is string && d.esquema.size() > 0
+    && d.fechaEmision is string && d.fechaEmision.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+    && d.fechaValidez is string && d.fechaValidez.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+    && d.medicamentos is list && d.servicios is list
+    && d.medicamentos.size() + d.servicios.size() > 0
+    && d.subtotalMedicamentos is number && d.subtotalMedicamentos >= 0
+    && d.subtotalServicios is number && d.subtotalServicios >= 0
+    && d.ivaServicios is number && d.ivaServicios >= 0
+    && d.total is number && d.total >= 0
+    && d.updatedAt == request.time;
+}
+match /cotizaciones_efrain_accesos/{uid} {
+  allow get: if request.auth != null && request.auth.uid == uid;
+  allow list, create, update, delete: if false;
+}
+match /cotizaciones_efrain/{quoteId} {
+  allow read: if efPermiso('consultar') || efPermiso('seguimiento');
+  allow create: if efPermiso('cotizar')
+    && quoteId.matches('^efr-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+    && request.resource.data.keys().hasOnly(efCamposCaptura())
+    && efCotizacionValida(request.resource.data);
+  allow update: if (
+    efPermiso('cotizar')
+    && resource.data.ownerUid == request.auth.uid
+    && efCotizacionValida(request.resource.data)
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(efCamposCaptura())
+    && request.resource.data.folio == resource.data.folio
+  ) || (
+    efPermiso('seguimiento')
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status1','status2','motivo','fechaCierre'])
+  );
+  allow delete: if false;
+}
