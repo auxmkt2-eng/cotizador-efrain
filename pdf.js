@@ -18,6 +18,17 @@ function measure(s,size,bold=false,spacing=0){let v=0;for(const ch of String(s))
 function lines(s,width,size,bold=false){
  const out=[];for(let paragraph of String(s??"").split(/\r?\n/)){let line="";for(let word of paragraph.split(/\s+/).filter(Boolean)){while(measure(word,size,bold)>width&&word.length>1){if(line){out.push(line);line=""}let pos=1;while(pos<word.length&&measure(word.slice(0,pos+1),size,bold)<=width)pos++;out.push(word.slice(0,pos));word=word.slice(pos)}if(line&&measure(line+" "+word,size,bold)>width){out.push(line);line=word}else line=line?line+" "+word:word;}out.push(line)}return out.length?out:[""]
 }
+// Exact standard Helvetica glyph widths for the footer, including Spanish accents.
+const footerWidths={};
+for(const [letters,widths] of [["ABCDEFGHIJKLMNOPQRSTUVWXYZ",[667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611]],["abcdefghijklmnopqrstuvwxyz",[556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500]]])letters.split("").forEach((ch,i)=>footerWidths[ch]=widths[i]);
+function footerMeasure(str,size){return Array.from(str).reduce((sum,ch)=>sum+(footerWidths[ch.normalize("NFD")[0]]??({" ":278,",":278,".":278,":":278,";":278,"%":889,"-":333}[ch]??(/[0-9]/.test(ch)?556:556))),0)*size/1000}
+const FOOTER_LINES=[
+"La presente cotización es válida por 15 días naturales e incluye únicamente los conceptos señalados; cualquier servicio adicional será cotizado por separado.",
+"Para pacientes que no cuenten con aseguradora, se requiere un anticipo del 50% del importe total del tratamiento para su programación, y el pago restante",
+"deberá realizarse al momento del ingreso. En pacientes con aseguradora, será indispensable presentar su carta de autorización vigente. En caso de",
+"cancelación o reprogramación, se solicita avisar con al menos 24 horas de anticipación previas a la aplicación del tratamiento, de lo contrario, podrían",
+"generarse cargos correspondientes al medicamento y a los servicios asociados. La presente cotización está sujeta a cambios si el médico tratante así lo indica."
+];
 function rgb(c,stroke=false){return c.map(x=>x.toFixed(3)).join(" ")+(stroke?" RG":" rg")}
 function binaryString(bytes){let s="";for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.slice(i,i+8192));return s}
 function jpegData(v){if(!v||!v.data||!v.width||!v.height)return null;const m=v.data.match(/^data:image\/jpeg;base64,(.+)$/);if(!m)return null;let d=typeof atob==="function"?atob(m[1]):Buffer.from(m[1],"base64").toString("latin1");return {width:v.width,height:v.height,data:d};}
@@ -31,6 +42,7 @@ class Pdf{
   s=String(s??"");const width=measure(s,size,bold,spacing);if(align==="right")x-=width;if(align==="center")x-=width/2;
   this.push(`BT /${bold?"F2":"F1"} ${num(size)} Tf ${rgb(color)} ${num(spacing)} Tc 1 0 0 1 ${num(x)} ${num(H-y)} Tm (${esc(s)}) Tj ET`);
  }
+ footerText(str,x,y,size,width,justify){const count=(str.match(/ /g)||[]).length,extra=justify&&count?Math.max(0,(width-footerMeasure(str,size))/count):0;this.push(`BT /F1 ${num(size)} Tf ${rgb([.46,.46,.46])} 0 Tc ${num(extra)} Tw 1 0 0 1 ${num(x)} ${num(H-y)} Tm (${esc(str)}) Tj 0 Tw ET`)}
  img(key,x,y,w,h){let a=this.images[key];if(!a)return;let r=Math.min(w/a.width,h/a.height),iw=a.width*r,ih=a.height*r;this.push(`q ${num(iw)} 0 0 ${num(ih)} ${num(x+(w-iw)/2)} ${num(H-y-(h+ih)/2)} cm /${key} Do Q`)}
  finish(){
   const obj=[];function add(s){obj.push(s);return obj.length}function stream(s,props=""){return `<< /Length ${s.length} ${props} >>\nstream\n${s}\nendstream`}
@@ -107,16 +119,18 @@ function render(q){
  makeTable("Medicamentos",specM,["Medicamento","Código","Cantidad","P. unitario","Subtotal"],meds.map((m,i)=>({name:m.name,desc:m.desc,bold:true,cells:[String(m.code||""),String(m.qty),money(m.price),money(tot.medRows[i])]})));
  makeTable("Servicios",specS,["Servicio","Cantidad","P. unitario","Descuento (%)","Total c/desc."],services.map((s,i)=>({name:s.name,desc:s.desc,bold:false,cells:[String(s.qty),money(s.price),Number(s.discount)?Number(s.discount).toLocaleString("es-MX",{maximumFractionDigits:2})+"%":"—",money(tot.serviceRows[i])]})));
  y-=12;
- ensure(84);
+ if(y+95+67>H-26)newPage();
  pdf.rect(L,y,TW,79,C.light,C.line,.7);pdf.line(L,y,R,y,C.navy,1.6);
  pdf.text("Subtotal",L+12,y+23,8.7,true);pdf.text("Medicamentos",L+12,y+35,8.7,true);pdf.text(money(tot.med),L+166,y+29,9.1,false,C.gray,"right");
  pdf.text("Subtotal",L+12,y+53,8.7,true);pdf.text("Servicios",L+12,y+65,8.7,true);pdf.text(money(tot.service),L+166,y+59,9.1,false,C.gray,"right");
  pdf.text("IVA sobre Servicios (16%)",L+180,y+29,8.4,true);pdf.text(money(tot.tax),L+359,y+29,9.1,false,C.gray,"right");
  pdf.text("TOTAL",L+408,y+29,11.1,true,C.navy,"right");pdf.text(money(tot.total),R-12,y+29,13.3,true,C.navy,"right");
  y+=95;
- const delta=Math.round((Date.parse(f.valid)-Date.parse(f.issue))/86400000);const days=Number.isFinite(delta)&&delta>=0?delta:15;
- const footer=`La presente cotización es válida por ${days} días naturales e incluye únicamente los conceptos señalados; cualquier servicio adicional será cotizado por separado. Para pacientes que no cuenten con aseguradora, se requiere un anticipo del 50% del importe total del tratamiento para su programación, y el pago restante deberá realizarse al momento del ingreso. En pacientes con aseguradora, será indispensable presentar su carta de autorización vigente. En caso de cancelación o reprogramación, se solicita avisar con al menos 24 horas de anticipación previas a la aplicación del tratamiento; de lo contrario, podrían generarse cargos correspondientes al medicamento y a los servicios asociados. La presente cotización está sujeta a cambios si el médico tratante así lo indica.`;
- let footlines=lines(footer,TW-72,6.4);const footH=Math.max(58,footlines.length*8.1+12);if(y+footH>H-10)newPage();pdf.line(L,y,R,y,C.line,.55);let fy=y+13;footlines.forEach(l=>{pdf.text(l,L,fy,6.4,false,C.gray);fy+=8.1});if(pdf.images.QR)pdf.img("QR",R-57,y+10,56,56);
+ // Footer from the official quotation reference: rule, five text lines, QR at right.
+ const textW=455,qrSize=55,footHeight=67,footerSize=Math.min(6.4,...FOOTER_LINES.map(l=>textW/footerMeasure(l,1)));
+ if(y+footHeight>H-26)newPage();pdf.line(L,y,R,y,[.80,.80,.80],.65);
+ let fy=y+14;FOOTER_LINES.forEach((l,i)=>{pdf.footerText(l,L,fy,footerSize,textW,i<FOOTER_LINES.length-1);fy+=9.6});
+ if(pdf.images.QR)pdf.img("QR",R-qrSize-1,y+10,qrSize,qrSize);
  if(pdf.pages.length>1){pdf.pages.forEach((p,i)=>{pdf.commands=p;pdf.text(`Página ${i+1} de ${pdf.pages.length}`,R,H-17,7,false,C.gray,"right")})}
  return pdf.finish();
 }
