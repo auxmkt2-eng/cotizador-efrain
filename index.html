@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>COTIZACION EFRAIN KAMARIN | SANARÉ</title>
-<link rel="stylesheet" href="styles.css?v=8">
+<link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 <header class="topbar">
@@ -87,13 +87,13 @@
   <div class="field span2"><label for="qrFile">Imagen del QR oficial (opcional)</label><input id="qrFile" type="file" accept="image/png,image/jpeg,image/webp"><small>El QR original se conserva automáticamente cuando se encuentra al importar el PDF. Puedes sustituirlo por la imagen oficial.</small><div class="qr-preview-line"><img id="qrPreview" alt="QR de la cotización" hidden><span id="qrStatus"></span><button type="button" class="btn outline-dark" id="clearQR" hidden>Quitar QR</button></div></div>
   </div></details></div>
   <div class="dashboard-sync-box">
-    <div><strong>Dashboard INNVIDA</strong><p id="dashboardSyncStatus" role="status" aria-live="polite">Conexión automática al guardar el esquema.</p>
-      <div id="dashboardDeviceInfo" class="dashboard-device-info" hidden><small>UID del dispositivo para autorización administrativa:</small><div><code id="dashboardDeviceId"></code> <button type="button" class="btn outline-dark" id="copyDashboardUid">Copiar UID</button></div></div>
+    <div><strong>Dashboard INNVIDA</strong><p id="dashboardSyncStatus" role="status" aria-live="polite">Envío automático al guardar el esquema.</p>
+      <small id="dashboardPending" aria-live="polite"></small>
     </div>
-    <button type="button" class="btn outline-dark" id="dashboardVerify" hidden>Reintentar conexión</button>
+    <button type="button" class="btn outline-dark" id="dashboardVerify" hidden>Sincronizar pendientes</button>
   </div>
   <div class="final-actions"><button type="button" class="btn primary" id="saveScheme">Guardar esquema de captura</button><button type="button" class="btn outline-dark" id="saveQuote">Guardar cotización JSON</button><button type="button" class="btn navy" id="previewPDF">Vista previa PDF</button><button type="button" class="btn primary" id="downloadPDF">Descargar cotización PDF</button></div>
-  <p class="privacy">Al guardar el esquema se envían los datos comerciales de la cotización a Firebase INNVIDA: paciente, médico, KAM, sede, modalidad, importes y conceptos. Los archivos originales, fotografías, indicaciones y datos clínicos adicionales permanecen en el navegador. Utiliza únicamente un dispositivo autorizado.</p>
+  <p class="privacy">Al guardar el esquema se envían los datos comerciales de la cotización a Firebase INNVIDA: paciente, médico, KAM, sede, modalidad, importes y conceptos. Los archivos originales, fotografías, indicaciones y datos clínicos adicionales permanecen en el navegador. Los guardados pendientes se conservan durante esta sesión; exporta JSON antes de cerrar si no se ha confirmado el envío.</p>
 </section>
 </form>
 </main>
@@ -117,7 +117,7 @@
   <div class="final-actions"><button type="button" class="btn outline-dark" data-close="pdfImportDialog">Cancelar</button><button type="button" class="btn primary" id="applyImportedQuote">Pasar al cotizador</button></div>
 </dialog>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="catalog-data.js"></script><script src="pdf.js?v=6"></script><script src="quote-import.js?v=5"></script><script src="pdf-reader.js?v=6"></script><script src="app.js?v=8"></script>
+<script src="catalog-data.js"></script><script src="pdf.js?v=6"></script><script src="quote-import.js?v=5"></script><script src="pdf-reader.js?v=6"></script><script src="app.js?v=9"></script>
 </body>
 </html>
 

@@ -1,3 +1,5 @@
+// CAPTURA SIN PERMISOS INDIVIDUALES: sesión anónima automática.
+// Sustituye el fragmento anterior de Efraín (no duplicar funciones).
 // IMPORTANTE: fragmento para integrar DENTRO de:
 // match /databases/{database}/documents { ... }
 // del proyecto Firebase cotizador-30. No reemplaza las reglas existentes.
@@ -43,12 +45,12 @@ match /cotizaciones_efrain_accesos/{uid} {
 }
 match /cotizaciones_efrain/{quoteId} {
   allow read: if efPermiso('consultar') || efPermiso('seguimiento');
-  allow create: if efPermiso('cotizar')
+  allow create: if request.auth != null
     && quoteId.matches('^efr-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
     && request.resource.data.keys().hasOnly(efCamposCaptura())
     && efCotizacionValida(request.resource.data);
   allow update: if (
-    efPermiso('cotizar')
+    request.auth != null
     && resource.data.ownerUid == request.auth.uid
     && efCotizacionValida(request.resource.data)
     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(efCamposCaptura())
