@@ -1,36 +1,38 @@
-# Conexión Cotizador Efraín → Dashboard INNVIDA
+# Cotizador Efraín → Dashboard INNVIDA, sin correo ni contraseña
 
-## Qué cambia
-- El cotizador salva automáticamente la cotización comercial al presionar **Guardar esquema de captura**.
-- Se utiliza el proyecto Firebase existente **cotizador-30**, en la colección exclusiva **cotizaciones_efrain**. Las otras colecciones de cotizaciones no se modifican.
-- El dashboard lee esta colección en tiempo real y muestra las filas como **SANARE · EFRAÍN**, dentro de la marca Sanaré. Se incluyen en los totales, filtros, gráficas y CSV existentes. Los folios empiezan por EFR-.
-- Se guardan datos comerciales: paciente, médico, KAM, sede, aseguradora, fechas, esquema, conceptos e importes. No se envían el PDF original, diagnóstico, fecha de nacimiento, peso, firma, imágenes ni indicaciones médicas.
-- Guardar de nuevo una captura con el mismo folio actualiza el mismo documento sin modificar el seguimiento del dashboard. Para un paciente nuevo usa **Nueva cotización**; el identificador se conserva al exportar/importar JSON después de asignarse. Reimportar un PDF como una captura nueva genera un nuevo folio.
-- El esquema sin datos de paciente sigue disponible como plantilla local de la sesión, después del guardado confirmado.
-- En el dashboard, el seguimiento de Efraín se puede modificar con permiso específico. Los datos comerciales y precios se corrigen desde el cotizador (para no desincronizar importes y partidas).
+## Funcionamiento
+Al presionar **Guardar esquema de captura**, el cotizador establece automáticamente una sesión Firebase y guarda la cotización. No aparece una ventana de inicio de sesión ni se solicitan credenciales. El dashboard conserva su acceso habitual; después intenta sincronizar las cotizaciones de Efraín automáticamente, sin una segunda contraseña.
 
-## Activación única por administrador
-No se han modificado las reglas ni escrito datos reales en Firebase desde esta entrega.
+- Proyecto Firebase existente: **cotizador-30**.
+- Colección exclusiva: **cotizaciones_efrain**. No se modifica ninguna otra colección de cotizaciones.
+- Dashboard: registros **SANARE · EFRAÍN** dentro de Sanaré, con los folios EFR-; se incluyen en totales, filtros, gráficas y CSV.
+- Se guarda información comercial: paciente, médico, KAM, sede, aseguradora, fechas, esquema, conceptos e importes. No se envían el PDF original, diagnóstico, fecha de nacimiento, peso, firmas, imágenes ni indicaciones médicas.
+- Guardar de nuevo la misma captura actualiza su folio; conserva los estatus y comentarios del dashboard. Para otro paciente usa **Nueva cotización**. El folio se conserva al exportar e importar JSON; reimportar un PDF como captura nueva crea otro folio.
 
-1. En Firebase Console abre el proyecto **cotizador-30**. En Authentication activa el proveedor **correo electrónico/contraseña** si aún no está activado; crea cuentas para el personal autorizado. Agrega los dominios donde hospedarás ambos sitios a los dominios autorizados si corresponde. No incluyas contraseñas en GitHub ni en los archivos.
-2. En Firestore Database crea la colección **cotizaciones_efrain_accesos**. Crea un documento con ID igual al **UID de Firebase Authentication** de cada usuario autorizado. Agrega campos de tipo booleano:
+## Activación administrativa única (no solicita contraseñas a los usuarios)
+1. En Firebase Console abre **cotizador-30 → Authentication → Sign-in method** y activa el proveedor **Anónimo**. No desactives otros proveedores que utilicen tus herramientas.
+2. Comprueba las reglas Firestore del proyecto. Integra el fragmento **Firebase-reglas-integracion.txt** dentro del bloque `match /databases/{database}/documents`; NO reemplaces las reglas existentes. Si tenías configuradas las reglas de la versión anterior, no necesitas cambiar el fragmento. Las reglas de Firestore coincidentes se combinan mediante OR; una regla comodín pública puede exponer también estas colecciones. Revisa y restringe cualquier acceso amplio antes de usar datos reales. No uses `allow read, write: if true`.
+3. Publica los archivos de cada ZIP en su repositorio respectivo y actualiza con Ctrl+F5. Usa HTTPS o localhost.
+4. Abre el cotizador. En el resumen aparecerá automáticamente el estado de la conexión y, si todavía no tiene acceso, el **UID del dispositivo**. Utiliza **Copiar UID**. Abre el dashboard en el dispositivo donde se consultarán las cotizaciones (después de su acceso habitual) y copia su UID del apartado Cotizaciones Efraín.
+5. En Firestore crea (o utiliza) la colección **cotizaciones_efrain_accesos**. Para cada UID copiado, crea un documento cuyo ID sea exactamente ese UID. Agrega campos tipo booleano según los permisos:
    - Cotizador: `cotizar: true`; `consultar: false`; `seguimiento: false`.
-   - Dashboard (consulta): `cotizar: false`; `consultar: true`; `seguimiento: false`.
-   - Dashboard (consulta y seguimiento): `cotizar: false`; `consultar: true`; `seguimiento: true`.
-   - Si la misma persona necesita ambas funciones, asigna ambos permisos únicamente si está autorizada.
-3. Revisa las reglas actuales con el administrador del proyecto. Integra el contenido de **Firebase-reglas-integracion.txt** dentro del bloque `match /databases/{database}/documents` de las reglas existentes, en lugar de reemplazarlas. Firestore combina las reglas coincidentes mediante OR: si una regla comodín concede acceso a todo el proyecto, también abriría las nuevas colecciones. No uses datos reales hasta eliminar esa exposición o aislar el proyecto de integración. No abras las reglas a `allow read, write: if true`.
-4. Publica los archivos actualizados del cotizador en su repositorio y los del dashboard en el suyo. Descomprime cada ZIP y conserva la estructura de carpetas. Actualiza ambas páginas con Ctrl+F5.
-5. En el cotizador, utiliza **Conectar cuenta**, o presiona **Guardar esquema de captura** para que pida inicio de sesión. Inicia sesión con la cuenta Firebase autorizada. Guarda una cotización de prueba con datos ficticios: debe aparecer la confirmación con el folio EFR-.
-6. En el dashboard entra con tu usuario habitual. En el apartado **Cotizaciones Efraín**, conecta una cuenta Firebase con permiso de consulta. Busca el folio EFR-. Confirma que el total y los conceptos coinciden. Edítalos desde el cotizador y vuelve a guardar; debe actualizarse esa misma fila, no agregarse otra.
-7. Para revisar los permisos: prueba con una cuenta sin autorización y confirma que no puede guardar o consultar las cotizaciones. Comprueba que la cuenta de seguimiento no puede editar precios ni eliminar registros.
+   - Dashboard de consulta: `cotizar: false`; `consultar: true`; `seguimiento: false`.
+   - Dashboard de consulta y seguimiento: `cotizar: false`; `consultar: true`; `seguimiento: true`.
+   - Los UID del cotizador y dashboard pueden ser distintos aunque se usen en el mismo equipo. Autoriza cada UID según la función correspondiente.
+6. Haz clic en **Reintentar conexión** (si está visible) o recarga la página. Tras esto, no habrá que volver a iniciar sesión ni introducir credenciales para esta integración en el mismo navegador mientras se conserve su identidad de Firebase.
+7. Prueba con un paciente ficticio. El cotizador debe mostrar **Guardada en el dashboard · EFR-...** y el dashboard debe mostrar la misma fila. Cambia un importe y vuelve a guardar: se actualiza el registro sin duplicarlo.
 
-## Los permisos son independientes del inicio de sesión local del dashboard
-Las cuentas locales que ya existían se conservan. Para esta colección se requiere Firebase Authentication y permisos de Firestore reales. No basta con la contraseña local del dashboard. El acceso de Efraín queda deshabilitado hasta configurar estas reglas.
+### Control de acceso y dispositivos
+- La autenticación anónima identifica de manera persistente al navegador, pero no significa que todos tengan permiso. Sólo los UID autorizados administrativamente pueden consultar, guardar o modificar seguimiento.
+- Autoriza únicamente navegadores y equipos controlados por personal autorizado. Quien tenga acceso al navegador autorizado hereda su sesión. Si se borra la información del navegador, se cambia de navegador o la cuenta anónima es eliminada, puede cambiar su UID y será necesario autorizar el nuevo dispositivo. Si tu proyecto aplica eliminación automática de usuarios anónimos, revisa el efecto sobre estos permisos.
+- Para revocar acceso retira el permiso del documento UID en Firestore. No concedas permisos de lectura a dispositivos de captura si no los necesitan. No compartas credenciales ni archivos de pacientes en GitHub.
+- El login habitual del dashboard permanece sin cambios; sólo desaparece la segunda pantalla de Firebase.
+- El usuario de captura puede modificar importes en su propio folio; desde el dashboard se permite seguimiento si el UID tiene permiso, no se modifican partidas ni total para evitar diferencias.
 
-## Diagnóstico si no aparece la cotización
-- Si indica "No se confirmó el guardado", revisa el proveedor de Authentication, la cuenta, su documento UID, las reglas y la conexión. No se muestra éxito sin confirmación de Firebase.
-- Si indica "Guardada en el dashboard", busca el folio quitando filtros de fecha y estatus. Confirma que el panel Efraín muestre "Sincronizado". La conexión se mantiene durante la sesión del navegador; si caduca, vuelve a conectarte.
-- No cierres la pestaña si aún no se confirma el guardado; si reintentas en la misma captura se reutiliza el mismo identificador.
-- Firebase SDK se carga por Internet, igual que las fuentes del dashboard. Usa HTTPS o localhost, no una página abierta como archivo local.
+### Si no conecta
+- "Activa el proveedor Anónimo": el administrador todavía debe habilitarlo en Firebase Authentication.
+- "Dispositivo pendiente de autorización": agrega el UID a la colección de accesos con el booleano correcto y reintenta.
+- "No se confirmó el guardado": no se ha confirmado el registro en Firebase; conserva el folio y reintenta. Si se tarda, mantén la pestaña abierta hasta recibir confirmación.
+- Si un folio confirmado no aparece, quita filtros de fechas y estatus en el dashboard y verifica el mensaje Sincronizado.
 
-**Validación pendiente en producción:** para probar el enlace real es necesario publicar ambos proyectos, habilitar las reglas y usar cuentas autorizadas del proyecto. Se prueban localmente el flujo, el contrato de importes, la identidad del documento y la conversión al modelo del dashboard; no se han enviado datos de pacientes de prueba al Firebase real.
+Se comprobó localmente el flujo con Firebase simulado. No se han modificado los permisos del proyecto real ni escrito cotizaciones en producción.
